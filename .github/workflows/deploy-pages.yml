@@ -1,0 +1,56 @@
+name: Deploy Website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Unzip website automatically
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP=$(find . -maxdepth 1 -type f -iname 'ZafarLiveCricketScore*.zip' | sort -V | tail -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "::error::Upload ZafarLiveCricketScore.zip to the repository root."
+            exit 1
+          fi
+          WORK="$RUNNER_TEMP/unzipped"
+          rm -rf "$WORK" _site
+          mkdir -p "$WORK" _site
+          unzip -q "$ZIP" -d "$WORK"
+          cp -a "$WORK/ZafarLiveCricketScore/." _site/
+          # Data published from the admin panel replaces the empty data inside the ZIP
+          if [ -f data/site.json ]; then
+            cp data/site.json _site/data/site.json
+          fi
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
